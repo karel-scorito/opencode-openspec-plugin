@@ -84,7 +84,7 @@ export function OpenSpecSidebar(props: { api: Context; sessionId: string; baseli
   let disposed = false
   onCleanup(() => { disposed = true })
   const client: FileClient = {
-    list: (path) => props.api.client.file.list({ location, path }).then((r) => r.data.map((entry) => ({ name: entry.path.replace(/\/+$/, "").split("/").pop()!, type: entry.type }))),
+    list: (path) => props.api.client.file.list({ location, path }).then((r) => r.data.map((entry) => ({ name: entry.path.replace(/[\\/]+$/, "").split(/[\\/]+/).pop()!, type: entry.type }))),
     read: (path) => props.api.client.file.read({ location, path }).then((bytes) => new TextDecoder().decode(bytes)),
   }
 
