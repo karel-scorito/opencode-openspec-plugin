@@ -47,7 +47,11 @@ function stubApi(fs: Fs, opts: { busy?: boolean; kv?: Record<string, unknown> } 
       session: { switchAgent: async () => {}, switchModel: async () => {}, prompt: async () => {} },
       file: {
         list: ({ path }: { path: string }) => Promise.resolve({ data: (fs.dirs[path] ?? []).map((entry) => ({ path: `${path}/${entry.name}${entry.type === "directory" ? "/" : ""}`, type: entry.type })) }),
-        read: ({ path }: { path: string }) => Promise.resolve(new TextEncoder().encode(fs.files[path] ?? "")),
+        read: async ({ path }: { path: string }) => {
+          const content = fs.files[path]
+          if (content === undefined) throw { _tag: "FileNotFoundError" }
+          return new TextEncoder().encode(content)
+        },
       },
       skill: { list: async () => ({ data: [] }) },
       command: { list: () => Promise.resolve({ data: [{ name: "opsx-propose" }] }) },
@@ -374,20 +378,27 @@ test("setup reloads the native catalog and a failed reload can be retried", asyn
   } finally { view.destroy() }
 })
 
-test("duplicate and competing update clicks keep the accepted turn's reload", async () => {
+test("competing update clicks preserve the accepted turn through a stale config read", async () => {
   const [busy, setBusy] = createSignal(false)
   const toasts: string[] = []
   let sends = 0
   let finish!: () => void
+  const firstConfig = Promise.withResolvers<Uint8Array>()
+  let configReads = 0
   const previousFetch = globalThis.fetch
   globalThis.fetch = (async (url) => new Response(JSON.stringify({ version: String(url).endsWith("opencode-v2-openspec-plugin/latest") ? "2.9.9" : "2.2.0" }))) as typeof fetch
-  const view = await mount({
+  const fs: Fs = {
     dirs: { ".opencode/skills": dir("openspec-explore") },
     files: { ".opencode/skills/openspec-explore/SKILL.md": '---\nmetadata:\n  generatedBy: "1.14.3"\n---\n' },
-  }, {
+  }
+  const view = await mount(fs, {
     get busy() { return busy() },
     kv: { last: VERSION },
     configure(api) {
+      const read = api.client.file.read
+      api.client.file.read = (input) => input.path === "openspec/config.yaml" && configReads++ === 0
+        ? firstConfig.promise
+        : read(input)
       api.client.session.prompt = () => {
         sends++
         return new Promise<void>((resolve) => { finish = resolve })
@@ -406,9 +417,13 @@ test("duplicate and competing update clicks keep the accepted turn's reload", as
     expect(view.rows().join(" ")).not.toContain("Reload OpenCode")
     setBusy(true)
     await view.settle()
+    fs.files["openspec/config.yaml"] = "schema: spec-driven\nplugin:\n  update-in-progress:\n    old: 2.0.1\n    new: 2.9.9\n"
     finish()
     await view.settle()
     setBusy(false)
+    await view.settle()
+    expect(view.rows().join(" ")).not.toContain("Reload OpenCode")
+    firstConfig.resolve(new TextEncoder().encode("schema: spec-driven\n"))
     await view.settle()
     expect(view.rows().join(" ")).toContain("Reload OpenCode")
   } finally {
@@ -485,7 +500,7 @@ test("an offline OpenSpec refresh records the verified version and reloads the c
   } finally { view.destroy() }
 })
 
-test("a failed update submission releases its gate without completing the update", async () => {
+test("an update without a marker releases its gate and never requests a restart", async () => {
   const [busy, setBusy] = createSignal(false)
   let sends = 0
   const previousFetch = globalThis.fetch
@@ -515,9 +530,47 @@ test("a failed update submission releases its gate without completing the update
     expect(sends).toBe(2)
     setBusy(false)
     await view.settle()
-    expect(view.rows().join(" ")).toContain("Reload OpenCode")
+    expect(view.rows().join(" ")).not.toContain("Reload OpenCode")
   } finally {
     view.destroy()
     globalThis.fetch = previousFetch
   }
+})
+
+test("a failed refresh can be retried from Settings while existing catalog actions remain available", async () => {
+  const [busy, setBusy] = createSignal(false)
+  const fs: Fs = {
+    dirs: { openspec: dir("specs"), ".agents/skills": TOOLED[".opencode/skills"] },
+    files: { "openspec/config.yaml": "schema: spec-driven\n" },
+  }
+  let reloads = 0
+  const view = await mount(fs, {
+    get busy() { return busy() },
+    height: 38,
+    configure(api) {
+      api.client.session.prompt = async () => { setBusy(true) }
+      api.client.location = { reload: async () => {
+        if (++reloads === 1) throw new Error("temporarily offline")
+      } } as Context["client"]["location"]
+    },
+  })
+  try {
+    await view.click("Settings")
+    await view.click("Refresh OpenSpec")
+    fs.files["openspec/config.yaml"] = 'schema: spec-driven\nplugin:\n  tooling-version: "2.2.0"\n'
+    setBusy(false)
+    await view.settle()
+    expect(reloads).toBe(1)
+    expect(view.rows().join(" ")).toContain("Retry commands")
+    expect(view.rows().join(" ")).toContain("2.2.0")
+
+    await view.click("← back")
+    expect(view.rows().join(" ")).toContain("Retry commands")
+    expect(view.rows().join(" ")).toContain("Explore")
+    await view.click("Settings")
+    await view.click("Retry commands")
+    expect(reloads).toBe(2)
+    expect(view.rows().join(" ")).not.toContain("Retry commands")
+    expect(view.rows().join(" ")).not.toContain("Reload OpenCode")
+  } finally { view.destroy() }
 })

@@ -1,10 +1,10 @@
 import { For, Match, Switch } from "solid-js"
+import { closesCodeFence, openCodeFence } from "../../lib/code-fence"
 import type { Theme } from "../../lib/theme"
 import { Paragraph } from "./paragraph"
 
 const MD_HEADING = /^#{1,6}\s+(.*)$/
 const MD_BULLET = /^\s*[-*]\s+(.*)$/
-const MD_FENCE = /^\s*(`{3,}|~{3,})/
 
 type MdBlock = { kind: "heading" | "bullet" | "code" | "text"; text: string }
 
@@ -17,19 +17,16 @@ function mdBlocks(content: string): MdBlock[] {
   let code: string[] = []
 
   for (const raw of content.replace(/\r\n?/g, "\n").split("\n")) {
-    const fenceMatch = MD_FENCE.exec(raw)
     if (fence !== null) {
-      if (fenceMatch && raw.trim().startsWith(fence)) {
+      if (closesCodeFence(raw, fence)) {
         blocks.push({ kind: "code", text: code.join("\n") })
         fence = null
         code = []
       } else code.push(raw)
       continue
     }
-    if (fenceMatch) {
-      fence = fenceMatch[1]
-      continue
-    }
+    fence = openCodeFence(raw)
+    if (fence !== null) continue
     const heading = MD_HEADING.exec(raw)
     if (heading) {
       blocks.push({ kind: "heading", text: stripBold(heading[1].trim()) })

@@ -1,7 +1,7 @@
 // `/opsx-baseline`: reverse-engineer specs from existing code. The init prompt embeds the same body,
 // asking the depth question its own way. Multi-line prompts are arrays joined with "\n" so the ```
 // fences inside them don't end a template literal.
-import { MULTI_SELECT_RULE, SPEAK_THE_USER_LANGUAGE, SPEC_LANGUAGE_RULE } from "./prompt-style"
+import { MULTI_SELECT_RULE, PROJECT_CONFIG_RULE, SPEAK_THE_USER_LANGUAGE, SPEC_LANGUAGE_RULE } from "./prompt-style"
 
 // The depth of the pass, asked before any code is read: settling the capability list is already
 // studying the project. Each caller asks in its own way – the derive body below just follows the
@@ -62,7 +62,7 @@ export const SPEC_DERIVE_PROMPT = [
   "**1. Ground yourself** – before anything is read for content, and before anything at all is written.",
   "   a. Run `openspec context` and take the OpenSpec root from it. Every `openspec/…` path below hangs off that root, not off whatever directory you happen to be standing in. If that command isn't available or its output names no root, fall back to the `openspec/` directory of the project you are in and say you did – don't stop over it.",
   "   b. Run `openspec list --specs --json`. That is your inventory: the capabilities that already exist, by id, where an id containing `/` is `<area>/<capability>`. Three different answers, don't conflate them: a non-empty list is the inventory; an empty list means nothing exists yet, which is normal; a command that fails or returns something you can't parse means you have no inventory, and then – only then – read `openspec/specs/` yourself, where a directory holding `spec.md` is a capability and a nested one is `<area>/<capability>`. Say which of the two you used. Never invent it from memory of an earlier run.",
-  "   c. Read `openspec/config.yaml` and follow its `context` – especially the spec language. Note `specStructure`: `hierarchical` means capabilities grouped into areas, `flat` or no such line means one level.",
+  `   c. ${PROJECT_CONFIG_RULE} Read the selected file and follow its \`context\`, especially the spec language. Note \`specStructure\`: \`hierarchical\` means capabilities grouped into areas, \`flat\` or no such line means one level.`,
   "   d. Read `rules.specs` from that same file, once, now. It constrains the content and form of the specs you write and nothing else – not these stages, not the root, not the commands – and its text never appears inside a spec or in your summary. Absent or empty means no extra constraints, not a problem.",
   "   e. Say in one line what you resolved: the root, the spec language, the structure and the depth you were given.",
   "",
@@ -73,7 +73,7 @@ export const SPEC_DERIVE_PROMPT = [
   "   b. Otherwise: judge the picture in hand – the inventory from 1b plus the scale from stage 2. If one flat list would be tiresome to browse and to derive, offer the switch with the `question` tool (single, header \"Structure\"): \"Flat\" or \"Split by Areas\". Say what areas buy – a shorter list to browse, one domain at a time to derive. Judge it from what is in front of you; no capability count decides it.",
   "   c. One direction only. Offer flat → areas and never the reverse: don't propose flattening specs that are already grouped.",
   "   d. Declined, or not worth asking: stay flat and leave `specStructure` as it is, so a later run may ask again.",
-  "   e. Accepted: write `specStructure: hierarchical` into the `context` block of `openspec/config.yaml`, then continue in areas mode.",
+  "   e. Accepted: write `specStructure: hierarchical` into the selected configuration file's `context` block, then continue in areas mode.",
   "",
   "**4. Scan** – now spend the depth, once, under the structure just settled.",
   '   a. Before reading code for this scan, ask once with the `question` tool (single, header "Subagents"): "Use subagents for scanning and deriving specs?" Offer "No subagents" (the parent works sequentially, lowest local load), "One at a time" (at most 1 live child) and "Up to 2 at once (Recommended)" (at most 2 live children). Explain that parallel agents increase local load and token usage. Accept an explicitly entered positive integer as a custom maximum. This choice is independent of depth and applies for this entire derivation run, through Scan, Detail and verification; do not ask again in Detail. Do not write this per-run choice into project or global configuration. If the question tool is unavailable, the answer is cancelled/missing or no valid mode or positive integer was chosen, continue with no subagents and say so; never infer permission from silence.',
@@ -142,13 +142,13 @@ export const SPEC_DERIVE_PROMPT = [
   "Guardrails:",
   "- Keep the execution choice and maximum from 4a throughout this run, including after context compaction. Nested delegation is forbidden. No-subagent mode still performs all verification and overlap checks.",
   "- Several cohesive specs, not one giant one, and not one per file.",
-  "- Follow the language and context from `openspec/config.yaml`.",
+  "- Follow the language and context from the selected project configuration.",
   "- Don't duplicate existing capabilities and areas: extend what the inventory already has instead of adding a second one beside it. Correcting a spec that no longer matches the code is fine – say so in the summary.",
   "- Exactly one area level: `openspec/specs/<area>/<capability>/spec.md`, never an area inside an area, however deep the source tree runs.",
   "- A capability's path is its id. A capability that already has a spec somewhere gets that file moved, never a second spec written at another path – one behavior under two ids is the same capability twice.",
   "- Only real, implemented behavior – note gaps, don't invent.",
   '- "Deep" is not "open every file": whatever the depth, skip tests, fixtures, generated and vendored code.',
-  "- Write only under `openspec/specs/`. Never move, rewrite or delete anything under `openspec/changes/`, and never touch code. Edit `openspec/config.yaml` only where this prompt explicitly says to.",
+  "- Write only under `openspec/specs/`. Never move, rewrite or delete anything under `openspec/changes/`, and never touch code. Edit the project configuration only where this prompt explicitly says to.",
   "- Idempotent: re-running refines, never duplicates.",
 ].join("\n")
 
@@ -156,7 +156,8 @@ export const SPEC_DERIVE_PROMPT = [
 export const SPEC_BASELINE_PROMPT = [
   SPEAK_THE_USER_LANGUAGE,
   "",
-  "First check: if `openspec/config.yaml` does not exist or has no `context` block, tell me to run `/opsx-config` first and stop.",
+  PROJECT_CONFIG_RULE,
+  "First check: if the selected project configuration does not exist or has no `context` block, tell me to run `/opsx-config` first and stop.",
   "",
   DEPTH_QUESTION,
   "",

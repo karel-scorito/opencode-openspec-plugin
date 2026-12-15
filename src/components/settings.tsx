@@ -41,8 +41,8 @@ export function SettingsView(props: {
   cliUpdate: () => Update | null
   onCheck: () => void
   onUpdate: (t: UpdateTargets) => void
-  reloadPending: () => boolean
-  onReload: () => void
+  restartRequired: () => boolean
+  onRestart: () => void
   gate: Gate
 }) {
   const t = props.theme
@@ -94,13 +94,13 @@ export function SettingsView(props: {
       </box>
       <Divider theme={t} />
 
-      <Show when={props.reloadPending()}>
+      <Show when={props.restartRequired()}>
         <box paddingTop={1}>
           <text fg={t().textMuted} wrapMode="word">
             Reload OpenCode to apply updates
           </text>
           <box flexDirection="row" paddingTop={1}>
-            <Button theme={t} label="Reload OpenCode" color={t().error} {...props.gate} onClick={props.onReload} />
+            <Button theme={t} label="Reload OpenCode" color={t().error} {...props.gate} onClick={props.onRestart} />
           </box>
         </box>
       </Show>

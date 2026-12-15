@@ -5,7 +5,10 @@ import type { FileClient } from "../src/lib/openspec"
 function mockClient(read: Record<string, string>): FileClient {
   return {
     list: async () => [],
-    read: async (path) => read[path] ?? "",
+    read: async (path) => {
+      if (!Object.hasOwn(read, path)) throw { _tag: "FileNotFoundError" }
+      return read[path]
+    },
   }
 }
 
@@ -13,7 +16,7 @@ function mockClient(read: Record<string, string>): FileClient {
 const readInitFlag = async (c: FileClient) => (await readPluginState(c)).init
 const readUpdateFlag = async (c: FileClient) => (await readPluginState(c)).update
 
-describe("readInitFlag", () => {
+describe("setup state", () => {
   test("reads the marker written before install, with no stage done yet", async () => {
     const client = mockClient({
       "openspec/config.yaml": "schema: spec-driven\nplugin:\n  init:\n    in-progress: true\n    done: []\n",
@@ -55,7 +58,7 @@ describe("readInitFlag", () => {
   })
 })
 
-describe("readUpdateFlag", () => {
+describe("pending update state", () => {
   test("reads the version range", async () => {
     const client = mockClient({
       "openspec/config.yaml": "plugin:\n  update-in-progress:\n    old: 0.2.1\n    new: 0.3.0\n",
@@ -88,4 +91,13 @@ test("reads the verified tooling version without changing the setup and update m
     init: { inProgress: true, done: ["tooling"] },
   })
   expect((await readPluginState(mockClient({ "openspec/config.yaml": "plugin:\n  tooling-version: latest\n" }))).toolingVersion).toBeNull()
+})
+
+test("reads config.yml only when config.yaml is missing", async () => {
+  const legacy = { "openspec/config.yml": 'plugin:\n  tooling-version: "2.2.0"\n' }
+  expect((await readPluginState(mockClient(legacy))).toolingVersion).toBe("2.2.0")
+  expect((await readPluginState(mockClient({ ...legacy, "openspec/config.yaml": 'plugin:\n  tooling-version: "2.3.0"\n' }))).toolingVersion).toBe("2.3.0")
+  for (const content of ["", "plugin: [broken"]) {
+    expect((await readPluginState(mockClient({ ...legacy, "openspec/config.yaml": content }))).toolingVersion).toBeNull()
+  }
 })

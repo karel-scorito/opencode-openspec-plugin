@@ -17,12 +17,12 @@ afterEach(async () => {
 // Writing only needs the project directory – the file itself is read and written through node:fs.
 const api = (directory = dir) => ({ location: { directory }, ui: { router: { current: () => ({ type: "home" }) } } }) as unknown as Context
 
-const config = () => readFile(join(dir, "openspec/config.yaml"), "utf8")
-const state = () => readPluginState({ list: async () => [], read: async (p) => readFile(join(dir, p), "utf8").catch(() => "") })
+const config = (name = "config.yaml") => readFile(join(dir, "openspec", name), "utf8")
+const state = () => readPluginState({ list: async () => [], read: (path) => readFile(join(dir, path), "utf8") })
 
-async function seed(content: string) {
+async function seed(content: string, name = "config.yaml") {
   await mkdir(join(dir, "openspec"), { recursive: true })
-  await writeFile(join(dir, "openspec/config.yaml"), content, "utf8")
+  await writeFile(join(dir, "openspec", name), content, "utf8")
 }
 
 describe("writeInitMarker", () => {
@@ -40,6 +40,14 @@ describe("writeInitMarker", () => {
     expect(out).toContain("# hand-written")
     expect(out).toContain("Tech stack: TypeScript")
     expect(out).toContain("- keep them small")
+    expect((await state()).init.inProgress).toBe(true)
+  })
+
+  test("preserves a comment-only config when adding the schema and marker", async () => {
+    await seed("# project configuration\n")
+    expect(await writeInitMarker(api(), true)).toBe(true)
+    expect(await config()).toContain("# project configuration")
+    expect(await config()).toContain("schema: spec-driven")
     expect((await state()).init.inProgress).toBe(true)
   })
 
@@ -69,6 +77,23 @@ describe("writeInitMarker", () => {
     expect(await writeInitMarker(api(), true)).toBe(false)
     expect(await config()).toBe("plugin: [unclosed\n")
   })
+})
+
+test("sets and clears the marker in the existing config.yml without creating config.yaml", async () => {
+  await seed("# original config\nschema: spec-driven\ncontext: existing\n", "config.yml")
+  expect(await writeInitMarker(api(), true)).toBe(true)
+  expect((await state()).init.inProgress).toBe(true)
+  expect(await clearInitMarker(api())).toBe(true)
+  expect(await config("config.yml")).toBe("# original config\nschema: spec-driven\ncontext: existing\n")
+  await expect(config()).rejects.toMatchObject({ code: "ENOENT" })
+})
+
+test("leaves config.yml alone when config.yaml exists but cannot be read", async () => {
+  await seed("schema: spec-driven\n", "config.yml")
+  await mkdir(join(dir, "openspec/config.yaml"))
+  expect(await writeInitMarker(api(), true)).toBe(false)
+  expect(await clearInitMarker(api())).toBe(false)
+  expect(await config("config.yml")).toBe("schema: spec-driven\n")
 })
 
 describe("clearInitMarker", () => {

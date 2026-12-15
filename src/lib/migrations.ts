@@ -1,4 +1,4 @@
-import { SPEAK_THE_USER_LANGUAGE } from "./prompt-style"
+import { PROJECT_CONFIG_RULE, SPEAK_THE_USER_LANGUAGE } from "./prompt-style"
 import { semverGt } from "./updates"
 
 export interface Migration {
@@ -101,6 +101,15 @@ export const MIGRATIONS: Record<string, Migration> = {
       "Refresh OpenSpec reloads project tooling in the current session.",
     ],
   },
+  "2.0.2": {
+    instructions: "",
+    releaseNotes: [
+      "The sidebar shows draft changes as soon as they are created.",
+      "Settings offers a retry if OpenCode cannot reload refreshed OpenSpec skills.",
+      "Refresh OpenSpec keeps project skills in the project when OpenSpec offers a global installation.",
+      "OpenSpec projects can keep their configuration in config.yml.",
+    ],
+  },
 }
 
 // Migrations whose version is in (old, new], ordered oldest → newest, tagged with their version.
@@ -138,7 +147,7 @@ export function buildMigrationPrompt(range: { old: string; new: string }, opts: 
 
   // Stage 3: Clear flag — agent action, execute silently
   if (opts.clearFlag) {
-    lines.push("---", "", "Remove the `plugin.update-in-progress` block from `openspec/config.yaml` in project, keeping the rest of the file (schema, context, rules) intact.")
+    lines.push("---", "", PROJECT_CONFIG_RULE, "Remove the `plugin.update-in-progress` block from the selected project configuration and preserve the other fields and comments.")
   }
 
   // Stage 4: Release notes — relayable content, summarize for the user

@@ -22,11 +22,9 @@ import {
   InitBanner,
   InitScreen,
   InitStatus,
-  toolingBanner,
   initIncomplete,
   needsInit as needsInitDecision,
   setupStage,
-  type ToolingResult,
 } from "./components/init-flow"
 import { PostUpdateBanner, UpdateBanner } from "./components/update-flow"
 import { searchSpecs } from "./lib/search"
@@ -61,7 +59,7 @@ export function OpenSpecSidebar(props: { api: Context; sessionId: string; baseli
   // Hold the status line until the foreground and its background subagents settle.
   const [setupInProgress, setSetupInProgress] = createSignal(false)
   const [setupFailed, setSetupFailed] = createSignal(false) // the init turn ended without tooling
-  const [toolingResult, setToolingResult] = createSignal<ToolingResult>("idle")
+  const [toolingReloadFailed, setToolingReloadFailed] = createSignal(false)
   const [showSettings, setShowSettings] = createSignal(false)
   const [headerHover, setHeaderHover] = createSignal(false)
   const [dot, setDot] = createSignal(0) // 0..2 – which of the "Initializing" dots is lit
@@ -69,15 +67,14 @@ export function OpenSpecSidebar(props: { api: Context; sessionId: string; baseli
   const [cliLatest, setCliLatest] = createSignal<string | null>(null)
   const [legacyToolingVersion, setLegacyToolingVersion] = createSignal<string | null>(null)
   const [bannerDismissed, setBannerDismissed] = createSignal(false)
-  const [reloadPending, setReloadPending] = createSignal(false)
   // The whole `plugin:` block from config.yaml, filled by one read per poll: the setup marker drives
   // the status line, the interrupted banner and Resume; the update flag drives the post-update banner.
   const [pluginState, setPluginState] = createSignal<PluginState>(NO_PLUGIN_STATE)
   // Last version from the synchronously hydrated durable V2 store.
   const [lastVersion, setLastVersion] = createSignal<string | null>(null)
   const [submitting, setSubmitting] = createSignal(false)
-  let pendingToolingReload = false // refresh the native catalog after Init or Refresh OpenSpec
-  let pendingReload = false // offer to restart after a plugin update
+  let pendingToolingReload = false // refresh the native catalog after Init
+  let pendingUpdate: UpdateTargets | undefined
   let pendingVersionRecord = false // stamp storage once the migration turn ends
 
   const location = projectLocation(props.api, props.sessionId)
@@ -104,7 +101,7 @@ export function OpenSpecSidebar(props: { api: Context; sessionId: string; baseli
   const activeTotal = createMemo(() => activeList().reduce((sum, c) => sum + c.totalTasks, 0))
   const activeDone = createMemo(() => activeList().reduce((sum, c) => sum + c.completedTasks, 0))
 
-  // Agent mid-turn – used to disable actions and hide the reload prompt.
+  // Agent mid-turn – used to disable actions and defer catalog retry.
   const busy = createMemo(() => sessionRunning(props.api, props.sessionId))
   const actionsDisabled = () => busy() || submitting()
   const toastBusy = () => props.api.ui.toast.show({ variant: "info", message: "Wait until the agent finishes working" })
@@ -138,11 +135,6 @@ export function OpenSpecSidebar(props: { api: Context; sessionId: string; baseli
     return current && next && semverGt(next, current) ? { current, next } : null
   })
   const updateAvailable = createMemo(() => pluginUpdate() != null || cliUpdate() != null)
-
-  // Offer a retry when native tooling reload failed.
-  const banner = createMemo(() =>
-    toolingBanner({ busy: busy(), commandsReady: commandsReady(), init: initState(), tooling: toolingResult() }),
-  )
 
   // What to do about the version we're running on. Two sources – the flag an update turn left in
   // config.yaml, and a version bump that happened outside the sidebar entirely. The whole table
@@ -218,7 +210,7 @@ export function OpenSpecSidebar(props: { api: Context; sessionId: string; baseli
   // from a poll that's up to 3s stale – and survives an agent that dies on its first tool call.
   const startInit = (resume: boolean) => submitAction(async () => {
     setSetupInProgress(true)
-    setToolingResult("idle")
+    setToolingReloadFailed(false)
     setSetupFailed(false)
     pendingToolingReload = true
 
@@ -246,13 +238,9 @@ export function OpenSpecSidebar(props: { api: Context; sessionId: string; baseli
 
   const sendUpdate = (targets: UpdateTargets) =>
     void submitAction(async () => {
-      if (targets.plugin) pendingReload = true
-      if (targets.cli) pendingToolingReload = true
+      pendingUpdate = targets
       const sent = await submitPrompt(props.api, buildUpdatePrompt(targets))
-      if (!sent) {
-        if (targets.plugin) pendingReload = false
-        if (targets.cli) pendingToolingReload = false
-      }
+      if (!sent) pendingUpdate = undefined
     })
   const completeUpdate = () => {
     const d = migration()
@@ -284,11 +272,9 @@ export function OpenSpecSidebar(props: { api: Context; sessionId: string; baseli
       await props.api.client.location.reload()
       const catalogs = await readCatalogs()
       if (disposed) return
-      const ready = catalogs.legacy === true || catalogs.skills === true
-      setCommandsReady(ready)
-      setToolingResult(ready ? "loaded" : "failed")
+      setToolingReloadFailed(!updateCatalogAvailability(catalogs))
     } catch {
-      if (!disposed) setToolingResult("failed")
+      if (!disposed) setToolingReloadFailed(true)
     }
   }
 
@@ -300,11 +286,28 @@ export function OpenSpecSidebar(props: { api: Context; sessionId: string; baseli
     return { legacy, skills }
   }
 
+  const updateCatalogAvailability = ({ legacy, skills }: Awaited<ReturnType<typeof readCatalogs>>) => {
+    const ready = legacy === true || skills === true
+    if (ready || (legacy === false && skills === false)) setCommandsReady(ready)
+    return ready
+  }
+
   // ---- polling ------------------------------------------------------------
 
   let loading: Promise<void> | undefined
   function load() {
     return loading ??= readSidebar().finally(() => { loading = undefined })
+  }
+
+  // A poll that started before an agent turn ended may still hold the previous project state.
+  async function loadFresh() {
+    if (loading) await loading
+    await load()
+  }
+
+  const refreshTooling = async () => {
+    await reloadTooling()
+    await loadFresh()
   }
 
   async function readSidebar() {
@@ -323,8 +326,7 @@ export function OpenSpecSidebar(props: { api: Context; sessionId: string; baseli
       // One read of the `plugin:` block per poll, feeding both flows, so the banners clear as soon
       // as the agent removes their markers.
       setPluginState(state)
-      if (catalogs.legacy === true || catalogs.skills === true) setCommandsReady(true)
-      else if (catalogs.legacy === false && catalogs.skills === false) setCommandsReady(false)
+      updateCatalogAvailability(catalogs)
       syncVersionHistory()
     } catch {
       if (disposed) return
@@ -377,13 +379,11 @@ export function OpenSpecSidebar(props: { api: Context; sessionId: string; baseli
       let cancelled = false
       onCleanup(() => { cancelled = true })
       void finishSetup(() => !cancelled && !disposed && !busy())
-    } else if (pendingToolingReload) {
-      pendingToolingReload = false
-      void reloadTooling().then(load)
     }
-    if (pendingReload) {
-      pendingReload = false
-      setReloadPending(true)
+    if (pendingUpdate) {
+      const update = pendingUpdate
+      pendingUpdate = undefined
+      void (update.cli ? refreshTooling() : loadFresh())
     }
     if (pendingVersionRecord) {
       pendingVersionRecord = false
@@ -424,12 +424,7 @@ export function OpenSpecSidebar(props: { api: Context; sessionId: string; baseli
 
       <PostUpdateBanner theme={theme} decision={migration} onComplete={completeUpdate} onReopen={() => quitOpencode(props.api)} gate={gate} />
 
-      <Show when={banner() !== "none"}>
-        <ToolingReloadBanner theme={theme} onReload={() => whenIdle(() => void reloadTooling())} gate={gate} />
-      </Show>
-
-      {/* Hidden when the native command reload failed. */}
-      <Show when={banner() !== "error"}>
+      <Show when={!toolingReloadFailed() || commandsReady() === true}>
         <box flexDirection="row" gap={2}>
           <Button theme={theme} label="Explore" color={theme().accent} {...gate} onClick={() => void sendPrompt(props.api, "/opsx-explore ")} />
           <Button theme={theme} label="Propose" color={theme().secondary} {...gate} onClick={() => void sendPrompt(props.api, "/opsx-propose ")} />
@@ -571,10 +566,14 @@ export function OpenSpecSidebar(props: { api: Context; sessionId: string; baseli
           cliUpdate={cliUpdate}
           onCheck={() => void runVersionCheck(true)}
           onUpdate={sendUpdate}
-          reloadPending={reloadPending}
-          onReload={() => quitOpencode(props.api)}
+          restartRequired={() => migration().show === "reopen"}
+          onRestart={() => quitOpencode(props.api)}
           gate={gate}
         />
+      </Show>
+
+      <Show when={!busy() && toolingReloadFailed()}>
+        <ToolingReloadBanner theme={theme} onReload={() => void submitAction(refreshTooling)} gate={gate} />
       </Show>
 
       <Show when={!setupInProgress() && !showSettings() && needsInit()}>

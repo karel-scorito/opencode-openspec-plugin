@@ -1,5 +1,6 @@
 // Reads the openspec directory: task counts, capability discovery and the summary the sidebar polls.
 // The spec.md model and its parser live in `spec-driven.ts`.
+import { CONFIG_FILENAMES, isFileNotFound } from "./project-files"
 import { parseSpec, specEquals } from "./spec-driven"
 export { hasOpenSpecTooling, OPSX_COMMANDS } from "./openspec-tooling"
 export { parseSpec } from "./spec-driven"
@@ -102,10 +103,10 @@ async function listSubdirs(client: FileClient, path: string): Promise<string[]> 
 // The CLI keeps everything under a single `openspec/` directory – its own path constant, no alternates.
 export const ROOT = "openspec"
 
-// `openspec init` writes config.yaml but no subdirs, so either one marks the directory as set up.
+// The config alone can mark a project as set up before it has any specs or changes.
 async function isRoot(client: FileClient, path: string): Promise<boolean> {
   const entries = await listEntries(client, path)
-  return entries.some((e) => isSubdir(e) || (e.type === "file" && e.name === "config.yaml"))
+  return entries.some((entry) => isSubdir(entry) || (entry.type === "file" && CONFIG_FILENAMES.some((name) => name === entry.name)))
 }
 
 export const isComplete = (change: OpenSpecChange) =>
@@ -174,7 +175,11 @@ export async function readOpenSpec(client: FileClient): Promise<OpenSpecSummary 
     changeDirs
       .filter((name) => name !== "archive")
       .map(async (name) => {
-        const { total, completed, groups } = parseTasks(await client.read(`${ROOT}/changes/${name}/tasks.md`))
+        const content = await client.read(`${ROOT}/changes/${name}/tasks.md`).catch((error: unknown) => {
+          if (isFileNotFound(error)) return ""
+          throw error
+        })
+        const { total, completed, groups } = parseTasks(content)
         return { name, totalTasks: total, completedTasks: completed, groups }
       }),
   )

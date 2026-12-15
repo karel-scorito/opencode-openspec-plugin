@@ -254,9 +254,24 @@ test("markdown renders headings, bullets, code and prose", async () => {
   expect(joined).not.toContain("```")
 })
 
-test("a heading inside a fence is not treated as structure", async () => {
-  const out = (await lines(() => <Markdown theme={theme} text={"```\n## not a heading\n```"} />)).join("\n")
-  expect(out).toContain("## not a heading")
+test("markdown renders headings after inline code and keeps fence-like lines in code", async () => {
+  const text = [
+    "```npm test```",
+    "## Heading after inline code",
+    "~~~~markdown",
+    "~~~",
+    "````",
+    "~~~~ example",
+    "## Example heading",
+    "~~~~~",
+    "## Heading after the fence",
+  ].join("\n")
+  const out = await lines(() => <Markdown theme={theme} text={text} />)
+  expect(out).toContain("```npm test```")
+  expect(out).toContain("Heading after inline code")
+  expect(out).toContain("  ~~~~ example")
+  expect(out).toContain("  ## Example heading")
+  expect(out).toContain("Heading after the fence")
 })
 
 test("markdown strips ** from headings, bullets and prose", async () => {
