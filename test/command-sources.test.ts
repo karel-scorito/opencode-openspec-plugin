@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { mkdtemp, mkdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises"
-import { join, relative, isAbsolute } from "node:path"
+import { join, relative, isAbsolute, sep } from "node:path"
 import { tmpdir } from "node:os"
 import matter from "gray-matter"
 import { Schema, Option } from "effect"
@@ -25,10 +25,10 @@ for (const link of ["file", "directory"]) {
       const filename = `opsx-${action}.md`
       await writeFile(join(global, "commands", filename), "GLOBAL $ARGUMENTS")
       await writeFile(join(templates, filename), `---\nagent: ${action === "explore" ? "build" : "plan"}\nmodel: wrong/forced\nsubagent: true\n---\nPROJECT $ARGUMENTS`)
-      if (link === "directory") await symlink("../templates", join(config, "commands"))
+      if (link === "directory") await symlink("../templates", join(config, "commands"), "dir")
       else {
         await mkdir(join(config, "commands"))
-        await symlink(`../../templates/${filename}`, join(config, "commands", filename))
+        await symlink(`../../templates/${filename}`, join(config, "commands", filename), "file")
       }
       const f = fixture()
       f.state.directory = project
@@ -39,7 +39,7 @@ for (const link of ["file", "directory"]) {
         const target = await realpath(join(directory, input.path)).catch(() => undefined)
         if (!target) return missing()
         const rel = relative(directory, target)
-        if (rel === ".." || rel.startsWith("../") || isAbsolute(rel)) return missing()
+        if (rel === ".." || rel.startsWith(".." + sep) || isAbsolute(rel)) return missing()
         return readFile(target)
       }
       expect(await sendPrompt(f.api, `/opsx-${action} example`)).toBe(true)

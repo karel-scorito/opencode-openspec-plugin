@@ -1,7 +1,6 @@
 import type { Context } from "@opencode/plugin/tui/context"
-import { posix, win32 } from "node:path"
 import { commandMarkdown } from "./command-markdown"
-import { isFileNotFound } from "./project-files"
+import { isFileNotFound, serverPaths } from "./project-files"
 
 // V2's command executor applies agent/model/subagent metadata after session selection.
 // Resolve text only: plugin actions must keep the agent/model shown in their dialog.
@@ -32,8 +31,7 @@ export async function commandText(api: Context, location: Context["location"], n
 }
 
 function commandRead(location: Context["location"], source: string, file: string) {
-  // The paths belong to the server, whose OS can differ from the TUI's.
-  const paths = /^(?:[a-z]:[\\/]|\\\\)/i.test(source) ? win32 : posix
+  const paths = serverPaths(source)
   if (location?.directory) {
     const relative = paths.relative(location.directory, source)
     if (!paths.isAbsolute(relative) && relative !== ".." && !relative.startsWith(`..${paths.sep}`)) {

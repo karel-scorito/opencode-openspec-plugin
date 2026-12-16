@@ -1,18 +1,18 @@
 import { expect, test } from "bun:test"
 import { mkdtemp, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { join, toNamespacedPath } from "node:path"
 import type { Context } from "@opencode/plugin/tui/context"
 import { deleteChange } from "../src/lib/delete-change"
 
 async function fixture() {
-  const dir = await mkdtemp(join(tmpdir(), "openspec-delete-test-"))
+  const dir = await mkdtemp(join(tmpdir(), "openspec delete Ю-"))
   const change = join(dir, "openspec/changes/example")
   await mkdir(change, { recursive: true })
   await writeFile(join(change, "tasks.md"), "- [ ] Keep this task")
   const prompts: string[] = []
   const api = {
-    location: { directory: dir },
+    location: { directory: toNamespacedPath(dir) },
     data: { session: { get: () => undefined, status: () => "idle" } },
     ui: { router: { current: () => ({ type: "home" }) }, model: { current: () => ({ providerID: "provider", modelID: "model" }) }, dialog: { prompt: async ({ value }: { value: string }) => { prompts.push(value); return undefined } } },
   } as unknown as Context

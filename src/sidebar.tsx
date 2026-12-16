@@ -30,6 +30,7 @@ import { PostUpdateBanner, UpdateBanner } from "./components/update-flow"
 import { searchSpecs } from "./lib/search"
 import { VERSION } from "./lib/version"
 import { hasWorkflowSkills } from "./lib/openspec-tooling"
+import { serverPaths } from "./lib/project-files"
 
 const NO_PLUGIN_STATE: PluginState = { update: null, init: { inProgress: false, done: [] }, toolingVersion: null }
 
@@ -81,7 +82,11 @@ export function OpenSpecSidebar(props: { api: Context; sessionId: string; baseli
   let disposed = false
   onCleanup(() => { disposed = true })
   const client: FileClient = {
-    list: (path) => props.api.client.file.list({ location, path }).then((r) => r.data.map((entry) => ({ name: entry.path.replace(/[\\/]+$/, "").split(/[\\/]+/).pop()!, type: entry.type }))),
+    list: async (path) => {
+      const result = await props.api.client.file.list({ location, path })
+      const paths = serverPaths(result.location.directory)
+      return result.data.map((entry) => ({ name: paths.basename(entry.path), type: entry.type }))
+    },
     read: (path) => props.api.client.file.read({ location, path }).then((bytes) => new TextDecoder().decode(bytes)),
   }
 

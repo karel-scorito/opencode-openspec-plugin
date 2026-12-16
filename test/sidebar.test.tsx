@@ -46,7 +46,10 @@ function stubApi(fs: Fs, opts: { busy?: boolean; kv?: Record<string, unknown> } 
     client: {
       session: { switchAgent: async () => {}, switchModel: async () => {}, prompt: async () => {} },
       file: {
-        list: ({ path }: { path: string }) => Promise.resolve({ data: (fs.dirs[path] ?? []).map((entry) => ({ path: `${path}/${entry.name}${entry.type === "directory" ? "/" : ""}`, type: entry.type })) }),
+        list: ({ path, location }: { path: string; location: { directory: string } }) => Promise.resolve({
+          location,
+          data: (fs.dirs[path] ?? []).map((entry) => ({ path: `${path}/${entry.name}${entry.type === "directory" ? "/" : ""}`, type: entry.type })),
+        }),
         read: async ({ path }: { path: string }) => {
           const content = fs.files[path]
           if (content === undefined) throw { _tag: "FileNotFoundError" }
@@ -161,6 +164,54 @@ test("a set-up project lists its changes and specs with the action row", async (
   expect(out).toContain("add-search")
   expect(out).toContain("Specifications")
   expect(out).not.toContain("Not initialized")
+})
+
+test.each([
+  { label: "Windows drive", directory: "C:\\Work\\OpenSpec", separator: "\\", suffix: "", area: "backend" },
+  { label: "Windows UNC", directory: "\\\\server\\share\\OpenSpec", separator: "\\", suffix: "\\", area: "backend" },
+  { label: "POSIX with a literal backslash", directory: "/workspace/openspec", separator: "/", suffix: "/", area: "team\\legacy" },
+])("lists and opens changes and specs on a $label server", async ({ directory, separator, suffix, area }) => {
+  const fs: Fs = {
+    dirs: {
+      ".agents/skills": dir(...TOOLED[".opencode/skills"].map((entry) => entry.name)),
+      openspec: [...dir("changes", "specs"), ...file("config.yaml")],
+      "openspec/changes": dir("add-search", "archive"),
+      "openspec/specs": dir(area),
+      ["openspec/specs/" + area]: dir("auth"),
+    },
+    files: {
+      "openspec/config.yaml": "schema: spec-driven\n",
+      "openspec/changes/add-search/tasks.md": "- [x] Implement\r\n- [ ] Review changes\r\n",
+      ["openspec/specs/" + area + "/auth/spec.md"]: "## Purpose\nAccount login\n",
+    },
+  }
+  const view = await mount(fs, {
+    height: 40,
+    configure(api) {
+      api.client.file.list = async ({ path = "" } = {}) => ({
+        location: { directory },
+        data: (fs.dirs[path] ?? []).map((entry) => ({
+          path: [path.replaceAll("/", separator), entry.name].join(separator) + (entry.type === "directory" ? suffix : ""),
+          type: entry.type,
+        })),
+      })
+    },
+  })
+  const visible = () => view.rows().join(" ").replace(/\s+/g, " ")
+  try {
+    expect(visible()).toContain("Specifications: 1")
+    expect(visible()).toContain("Active Changes: 1")
+    expect(visible()).toContain("1/2 tasks done")
+    await view.click("▪ " + area)
+    await view.click("▪ auth")
+    expect(visible()).toContain("Account login")
+    await view.click("← back")
+    await view.click("← back")
+    await view.click("add-search")
+    expect(visible()).toContain("Review changes")
+  } finally {
+    view.destroy()
+  }
 })
 
 // The marker without the `tooling` checkpoint means setup never got off the ground – the Init screen

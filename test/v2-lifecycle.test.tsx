@@ -63,7 +63,7 @@ test("slot location changes dispose the old poll and scope all reads to the new 
     renderer: { on() {}, off() {}, currentFocusedRenderable: null },
     client: {
       file: {
-        list: async ({ location }: any) => { reads.push(location.directory); return { data: [] } },
+        list: async ({ location }: any) => { reads.push(location.directory); return { location, data: [] } },
         read: async ({ location }: any) => { reads.push(location.directory); return new Uint8Array() },
       },
       command: { list: async ({ location }: any) => { reads.push(location.directory); return { data: [] } } },

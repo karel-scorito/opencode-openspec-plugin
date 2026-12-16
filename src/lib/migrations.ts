@@ -110,6 +110,12 @@ export const MIGRATIONS: Record<string, Migration> = {
       "OpenSpec projects can keep their configuration in config.yml.",
     ],
   },
+  "2.0.3": {
+    instructions: "",
+    releaseNotes: [
+      "The sidebar shows change progress and nested specs on Windows.",
+    ],
+  },
 }
 
 // Migrations whose version is in (old, new], ordered oldest → newest, tagged with their version.

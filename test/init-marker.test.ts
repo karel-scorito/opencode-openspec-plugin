@@ -1,14 +1,14 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { join, toNamespacedPath } from "node:path"
 import type { Context } from "@opencode/plugin/tui/context"
 import { clearInitMarker, readPluginState, writeInitMarker } from "../src/lib/config"
 
 let dir: string
 
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), "openspec-marker-"))
+  dir = await mkdtemp(join(tmpdir(), "openspec marker Ю-"))
 })
 afterEach(async () => {
   await rm(dir, { recursive: true, force: true })
@@ -30,6 +30,14 @@ describe("writeInitMarker", () => {
     expect(await writeInitMarker(api(), true)).toBe(true)
     expect(await config()).toContain("schema: spec-driven")
     expect(await state()).toEqual({ init: { inProgress: true, done: [] }, update: null, toolingVersion: null })
+  })
+
+  test("writes and clears the marker through a native project path", async () => {
+    const project = api(toNamespacedPath(dir))
+    expect(await writeInitMarker(project, true)).toBe(true)
+    expect((await state()).init.inProgress).toBe(true)
+    expect(await clearInitMarker(project)).toBe(true)
+    expect((await state()).init.inProgress).toBe(false)
   })
 
   test("keeps existing context, rules and comments intact", async () => {

@@ -1,3 +1,4 @@
+import { dirname, join } from "node:path"
 import { projectLocation } from "./location"
 import { isFileNotFound } from "./project-files"
 // Plugin-managed writes stay local and guarded. Against a remote server, the reported
@@ -23,7 +24,7 @@ export async function localRoot(api: Context): Promise<string | null> {
 export async function readLocal(dir: string, path: string): Promise<string | null | undefined> {
   try {
     const { readFile } = await import("node:fs/promises")
-    return await readFile(`${dir}/${path}`, "utf8")
+    return await readFile(join(dir, path), "utf8")
   } catch (error) {
     return isFileNotFound(error) ? undefined : null
   }
@@ -33,8 +34,8 @@ export async function readLocal(dir: string, path: string): Promise<string | nul
 export async function writeLocal(dir: string, path: string, content: string): Promise<boolean> {
   try {
     const { mkdir, writeFile } = await import("node:fs/promises")
-    const full = `${dir}/${path}`
-    await mkdir(full.slice(0, full.lastIndexOf("/")), { recursive: true })
+    const full = join(dir, path)
+    await mkdir(dirname(full), { recursive: true })
     await writeFile(full, content, "utf8")
     return true
   } catch {
@@ -46,7 +47,7 @@ export async function writeLocal(dir: string, path: string, content: string): Pr
 export async function removeLocal(dir: string, path: string): Promise<boolean> {
   try {
     const { rm } = await import("node:fs/promises")
-    await rm(`${dir}/${path}`, { recursive: true, force: true })
+    await rm(join(dir, path), { recursive: true, force: true })
     return true
   } catch {
     return false
