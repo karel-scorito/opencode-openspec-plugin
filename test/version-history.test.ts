@@ -130,11 +130,14 @@ test("storage failure is reported and remains retryable", async () => {
   expect(warnings).toHaveLength(1)
 })
 
-test("a pending V1 update completes against the running V2 plugin", () => {
+test.each([
+  { old: "0.4.0", target: "1.0.1", current: "2.0.0" },
+  { old: "2.0.0", target: "2.0.1", current: "2.0.2" },
+])("a pending update to $target completes against the running $current build", ({ old, target, current }) => {
   expect(decideMigration({
-    flag: { old: "0.4.0", new: "1.0.1" },
+    flag: { old, new: target },
     last: null,
-    current: "2.0.0",
+    current,
     hasEntries: () => true,
-  })).toEqual({ show: "migrate", range: { old: "0.4.0", new: "2.0.0" }, fromFlag: true })
+  })).toEqual({ show: "migrate", range: { old, new: current }, fromFlag: true })
 })

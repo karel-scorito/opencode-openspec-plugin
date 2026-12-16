@@ -44,7 +44,7 @@ export function registerCommands(api: Context): { baselineAvailable: boolean } {
     name: "openspec.config",
     slashName: "opsx-config",
     title: "OpenSpec: Configure project context",
-    desc: "Set stack, spec language and context in openspec/config.yaml",
+    desc: "Set stack, spec language and context in the OpenSpec project configuration",
     prompt: CONFIG_PROMPT,
   })
   return { baselineAvailable }

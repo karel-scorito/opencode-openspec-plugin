@@ -69,7 +69,7 @@ describe("what derivation looks for", () => {
   })
 
   test("the checkpoint carve-out keeps changes and code off limits", () => {
-    expect(SPEC_BASELINE_PROMPT).toContain("Edit `openspec/config.yaml` only where this prompt explicitly says to")
+    expect(SPEC_BASELINE_PROMPT).toContain("Edit the project configuration only where this prompt explicitly says to")
     expect(SPEC_BASELINE_PROMPT).toContain("Never move, rewrite or delete anything under `openspec/changes/`")
   })
 })

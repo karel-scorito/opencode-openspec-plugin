@@ -1,6 +1,7 @@
 import type { Context } from "@opencode/plugin/tui/context"
 import { posix, win32 } from "node:path"
 import { commandMarkdown } from "./command-markdown"
+import { isFileNotFound } from "./project-files"
 
 // V2's command executor applies agent/model/subagent metadata after session selection.
 // Resolve text only: plugin actions must keep the agent/model shown in their dialog.
@@ -21,7 +22,7 @@ export async function commandText(api: Context, location: Context["location"], n
         const bytes = await api.client.file.read(commandRead(location, entry.path, `${directory}/${name}.md`))
         content = new TextDecoder().decode(bytes)
       } catch (error) {
-        if (error && typeof error === "object" && "_tag" in error && error._tag === "FileNotFoundError") continue
+        if (isFileNotFound(error)) continue
         throw error
       }
       const template = commandMarkdown(content)

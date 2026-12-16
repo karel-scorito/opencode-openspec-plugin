@@ -1,10 +1,11 @@
 import { describe, expect, test } from "bun:test"
-import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises"
+import { mkdtemp, mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { dirname, join, resolve } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 import { hasOpenSpecTooling, isComplete, parseTasks, readOpenSpec, summaryEquals, type FileClient, type OpenSpecSummary } from "../src/lib/openspec"
 import { readCliVersion } from "../src/lib/updates"
+import { readPluginState } from "../src/lib/config"
 import pkg from "../package.json"
 
 // The pinned CLI is a test oracle only. Production never imports its internals or shells out.
@@ -76,7 +77,7 @@ describe("task parsing matches the pinned OpenSpec CLI", () => {
   })
 })
 
-test("detects tooling and reads progress from a project created by the pinned OpenSpec CLI", async () => {
+test("reads tooling and progress before and after the pinned OpenSpec CLI refreshes a project", async () => {
   const fixture = await mkdtemp(join(tmpdir(), "openspec-plugin-compat-"))
   const project = join(fixture, "project")
   await mkdir(project)
@@ -97,7 +98,7 @@ test("detects tooling and reads progress from a project created by the pinned Op
     list: async (path) => (await readdir(join(project, path), { withFileTypes: true }))
       .map((entry) => ({ name: entry.name, type: entry.isDirectory() ? "directory" : "file" })),
     read: (path) => readFile(join(project, path), "utf8").catch((error: NodeJS.ErrnoException) => {
-      if (error.code === "ENOENT") return ""
+      if (error.code === "ENOENT") throw { _tag: "FileNotFoundError" }
       throw error
     }),
   }
@@ -109,9 +110,58 @@ test("detects tooling and reads progress from a project created by the pinned Op
     expect(await readCliVersion(client)).toBeNull()
     expect((await readOpenSpec(client))?.changes).toEqual([])
 
+    // Older projects may have local skills and no persisted skillsScope. Exercise that refresh
+    // path with an out-of-date generated skill, an unrelated skill, and an existing config.yml.
+    const configYaml = join(project, "openspec/config.yaml")
+    const configYml = join(project, "openspec/config.yml")
+    const generatedConfig = await readFile(configYaml, "utf8")
+    expect(generatedConfig).toMatch(/^skillsScope: project$/m)
+    const config = `${generatedConfig.replace(/^skillsScope: project\r?\n/m, "").trimEnd()}\n# Verified by the plugin\nplugin:\n  tooling-version: "2.3.0"\n`
+    await rename(configYaml, configYml)
+    await writeFile(configYml, config)
+    const skill = join(project, ".agents/skills/openspec-propose/SKILL.md")
+    const expectedSkill = await readFile(skill, "utf8")
+    const staleSkill = "# Older generated content\n"
+    await writeFile(skill, staleSkill)
+    const unrelatedSkill = join(project, ".agents/skills/project-conventions/SKILL.md")
+    await mkdir(dirname(unrelatedSkill))
+    await writeFile(unrelatedSkill, "# Project conventions\n")
+
+    const plan = JSON.parse(await run("update", "--dry-run", "--json"))
+    expect(plan.failures).toEqual([])
+    expect(plan.changes).toContainEqual({ path: ".agents/skills/openspec-propose/SKILL.md", action: "update", tool: "openspec" })
+    expect(await readFile(skill, "utf8")).toBe(staleSkill)
+
+    await run("update")
+    expect(await readFile(skill, "utf8")).toBe(expectedSkill)
+    expect(await readFile(unrelatedSkill, "utf8")).toBe("# Project conventions\n")
+    expect(await readFile(configYml, "utf8")).toBe(config)
+    await expect(readFile(configYaml, "utf8")).rejects.toMatchObject({ code: "ENOENT" })
+    expect((await readPluginState(client)).toolingVersion).toBe("2.3.0")
+    expect(await hasOpenSpecTooling(client)).toBe(true)
+    const repeatedPlan = JSON.parse(await run("update", "--dry-run", "--json"))
+    expect(repeatedPlan.failures).toEqual([])
+    expect(repeatedPlan.changes).toEqual([])
+    await run("update")
+    expect(await readFile(skill, "utf8")).toBe(expectedSkill)
+
+    await run("new", "change", "neighbor", "--json")
+    await writeFile(join(project, "openspec/changes/neighbor/tasks.md"), "- [x] Done\n")
+    const specDir = join(project, "openspec/specs/sidebar")
+    await mkdir(specDir, { recursive: true })
+    await writeFile(join(specDir, "spec.md"), "## Requirements\n### Requirement: Sidebar\nThe system SHALL list changes.\n")
     await run("new", "change", "compatibility-fixture", "--json")
+
+    const before = await readOpenSpec(client)
+    expect(before?.specs.map((spec) => spec.name)).toEqual(["sidebar"])
+    expect(before?.changes).toMatchObject([
+      { name: "compatibility-fixture", totalTasks: 0, completedTasks: 0, groups: [] },
+      { name: "neighbor", totalTasks: 1, completedTasks: 1 },
+    ])
+    expect(before?.changes.filter(isComplete).map((change) => change.name)).toEqual(["neighbor"])
+
     await writeFile(join(project, "openspec/changes/compatibility-fixture/tasks.md"), cases.map((item) => item.content).join("\n"))
-    const upstream = JSON.parse(await run("list", "--json")).changes[0]
+    const upstream = JSON.parse(await run("list", "--json")).changes.find((change: { name: string }) => change.name === "compatibility-fixture")
     const actual = (await readOpenSpec(client))?.changes[0]
     expect(actual?.name).toBe("compatibility-fixture")
     expect(actual?.totalTasks).toBe(upstream.totalTasks)

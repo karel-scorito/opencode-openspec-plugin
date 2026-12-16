@@ -1,4 +1,5 @@
 import { projectLocation } from "./location"
+import { isFileNotFound } from "./project-files"
 // Plugin-managed writes stay local and guarded. Against a remote server, the reported
 // location may be inaccessible to this TUI; hand the edit to the agent in that case.
 //
@@ -18,13 +19,13 @@ export async function localRoot(api: Context): Promise<string | null> {
   }
 }
 
-// File content, or null when it's missing or unreachable.
-export async function readLocal(dir: string, path: string): Promise<string | null> {
+// Undefined means absent. Null means the file could not be read.
+export async function readLocal(dir: string, path: string): Promise<string | null | undefined> {
   try {
     const { readFile } = await import("node:fs/promises")
     return await readFile(`${dir}/${path}`, "utf8")
-  } catch {
-    return null
+  } catch (error) {
+    return isFileNotFound(error) ? undefined : null
   }
 }
 

@@ -38,7 +38,7 @@ for (const [plugin, cli] of [[false, false], [true, false], [false, true], [true
       cliCurrent={() => "1.14.2"}
       pluginUpdate={() => plugin ? update("1.0.0", "2.0.0") : null}
       cliUpdate={() => cli ? update("1.14.2", "1.14.3") : null}
-      onCheck={() => {}} onUpdate={() => {}} reloadPending={() => false} onReload={() => {}} gate={noGate}
+      onCheck={() => {}} onUpdate={() => {}} restartRequired={() => false} onRestart={() => {}} gate={noGate}
     />, 46, 22)
     expect(out.includes("Update All")).toBe(plugin && cli)
     expect(out.match(/version available/g) ?? []).toHaveLength(Number(plugin) + Number(cli))

@@ -2,6 +2,8 @@
 // `### Requirement:` headers with a SHALL clause, `#### Scenario:` bodies of `- **WHEN** …` bullets.
 // Another schema gets its own module – keep the syntax knowledge here.
 
+import { closesCodeFence, openCodeFence } from "./code-fence"
+
 export interface Scenario {
   name: string
   lines: string[] // raw body lines, usually `- **WHEN** …` / `- **THEN** …` bullets
@@ -35,7 +37,6 @@ const SPEC_H1 = /^#\s+(.+?)\s*$/
 const SPEC_H2 = /^##\s+(.+?)\s*$/
 const SPEC_REQUIREMENT = /^###\s+Requirement:\s*(.+?)\s*$/i // mirrors openspec's MarkdownParser
 const SPEC_SCENARIO = /^####\s+(.+?)\s*$/
-const SPEC_FENCE = /^\s*(`{3,}|~{3,})/
 // The schema's own vocabulary. Normative keywords per the openspec validator (SHALL or MUST), plus
 // the scenario step keywords – every spec has them, so they carry no meaning as a search term.
 const SYNTAX = /\b(SHALL|MUST|WHEN|THEN|GIVEN|AND|BUT)\b|[*_`]+|^[-+]\s+/gim
@@ -96,14 +97,13 @@ export function parseSpec(dirName: string, content: string): OpenSpecSpec {
   }
 
   for (const raw of lines) {
-    const fenceMatch = SPEC_FENCE.exec(raw)
     if (fence !== null) {
-      if (fenceMatch && raw.trim().startsWith(fence)) fence = null
+      if (closesCodeFence(raw, fence)) fence = null
       collect(raw)
       continue
     }
-    if (fenceMatch) {
-      fence = fenceMatch[1]
+    fence = openCodeFence(raw)
+    if (fence !== null) {
       collect(raw)
       continue
     }

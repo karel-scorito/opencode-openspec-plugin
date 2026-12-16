@@ -1,10 +1,10 @@
 // The markdown a change carries next to tasks.md: proposal.md and design.md. Only structure lives
 // here – `##` sections and a teaser. The spec-driven schema (`### Requirement:` and friends) is
 // `spec-driven.ts`; a proposal has nothing to do with it.
+import { closesCodeFence, openCodeFence } from "./code-fence"
 import { ROOT, type FileClient } from "./openspec"
 
 const SECTION = /^##\s+(.+?)\s*$/
-const FENCE = /^\s*(`{3,}|~{3,})/
 
 export interface DocSection {
   name: string
@@ -47,14 +47,13 @@ export function parseSections(content: string): DocSection[] {
   let fence: string | null = null
 
   for (const raw of content.replace(/\r\n?/g, "\n").split("\n")) {
-    const fenceMatch = FENCE.exec(raw)
     if (fence !== null) {
-      if (fenceMatch && raw.trim().startsWith(fence)) fence = null
+      if (closesCodeFence(raw, fence)) fence = null
       current?.lines.push(raw)
       continue
     }
-    if (fenceMatch) {
-      fence = fenceMatch[1]
+    fence = openCodeFence(raw)
+    if (fence !== null) {
       current?.lines.push(raw)
       continue
     }

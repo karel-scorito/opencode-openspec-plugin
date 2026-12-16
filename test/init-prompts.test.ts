@@ -21,7 +21,7 @@ describe("buildInitPrompt", () => {
 
   test("checkpoints each stage cumulatively", () => {
     const p = buildInitPrompt()
-    expect(p).toContain('`plugin.init.done` in `openspec/config.yaml` to `["tooling"]`')
+    expect(p).toContain('`plugin.init.done` in the selected project configuration to `["tooling"]`')
     expect(p).toContain('`["tooling", "config"]`')
     expect(p).toContain('`["tooling", "config", "specs"]`')
   })
@@ -39,7 +39,7 @@ describe("buildInitPrompt", () => {
     const p = buildInitPrompt({ tooling: true, config: true, specs: false })
     expect(p).not.toContain(INIT_CMD)
     expect(p).not.toContain(CONFIG_STEP)
-    expect(p).toContain("leave its `context` and `rules` as they are")
+    expect(p).toContain("the project configuration has `context` and `rules`. Keep them as they are")
     expect(p).toContain(SPECS_STEP)
   })
 
@@ -92,7 +92,7 @@ describe("the pre-written marker", () => {
   // leave it alone instead of being handed the yaml to write.
   test("replaces the write instruction, in both builders", () => {
     for (const p of [buildInitPrompt(NO_STAGES_DONE, true), buildInitOnlyPrompt(true)]) {
-      expect(p).toContain("the sidebar wrote it")
+      expect(p).toContain("already holds the `plugin.init` setup marker")
       expect(p).not.toContain("in-progress: true")
       expect(p).toContain(INIT_CMD) // the rest of the preflight is untouched
     }
@@ -101,18 +101,15 @@ describe("the pre-written marker", () => {
   test("falls back to the full instruction when the sidebar could not write", () => {
     for (const p of [buildInitPrompt(NO_STAGES_DONE, false), buildInitOnlyPrompt(false)]) {
       expect(p).toContain("in-progress: true")
-      expect(p).not.toContain("the sidebar wrote it")
+      expect(p).not.toContain("already holds the `plugin.init` setup marker")
     }
   })
 })
 
 describe("a cancelled CLI install", () => {
-  // The agent never saw the project before the turn, so cleanup has to be a rule it can check.
-  test("cleans up by a checkable rule and ends the turn", () => {
+  test("removes the marker and preserves project config on cancellation", () => {
     for (const p of [buildInitPrompt(NO_STAGES_DONE, true), buildInitOnlyPrompt(true)]) {
-      expect(p).toContain("if the file then holds nothing but `schema`, delete it")
-      expect(p).toContain("if `openspec/` is then empty, remove the directory too")
-      expect(p).not.toContain("exist only for this setup")
+      expect(p).toContain("remove the `init:` block from the selected project configuration, preserve all other content, and end the turn")
     }
   })
 
@@ -120,7 +117,7 @@ describe("a cancelled CLI install", () => {
   // step 6 with an explanation a hundred lines later in Finally.
   test("a failed init says on the spot that the marker stays for Resume", () => {
     const p = buildInitPrompt()
-    expect(p).toContain("leave `openspec/config.yaml` and its marker as they are (the sidebar will offer Resume)")
+    expect(p).toContain("leave the project configuration and its marker as they are (the sidebar will offer Resume)")
   })
 
   test("failed validation keeps the marker and ends the turn before the greeting", () => {

@@ -165,12 +165,16 @@ describe("parseSpec", () => {
     const md = [
       "## Requirements",
       "",
+      "```npm test```",
       "### Requirement: Real",
       "The system SHALL work.",
       "",
-      "```",
+      "~~~~markdown",
+      "~~~",
+      "````",
+      "~~~~ still in the example",
       "### Requirement: Fake",
-      "```",
+      "~~~~~  ",
       "",
       "#### Scenario: Case",
       "- **WHEN** a",
@@ -284,8 +288,8 @@ describe("readOpenSpec", () => {
     expect(summary?.specs[0].name).toBe("auth")
   })
 
-  test("detects the root right after openspec init – config.yaml, no subdirs yet", async () => {
-    const client = mockClient({ list: { openspec: files("config.yaml") } })
+  test.each(["config.yaml", "config.yml"])("detects a root containing only %s", async (name) => {
+    const client = mockClient({ list: { openspec: files(name) } })
     const summary = await readOpenSpec(client)
     expect(summary?.specs).toEqual([])
     expect(summary?.changes).toEqual([])

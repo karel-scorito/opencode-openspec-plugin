@@ -20,20 +20,6 @@ export const initIncomplete = (s: { init: InitState; busy: boolean; setupInProgr
 export const needsInit = (s: { initialised: boolean | null; init: InitState }) =>
   s.initialised === false || (s.initialised === true && s.init.inProgress && !s.init.done.includes("tooling"))
 
-export type ToolingResult = "idle" | "loaded" | "failed"
-
-// Setup owns the flow until it finishes; a failed native reload offers a retry.
-export const toolingBanner = (s: {
-  busy: boolean
-  commandsReady: boolean | null
-  init: InitState
-  tooling: ToolingResult
-}): "none" | "error" => {
-  if (s.busy || s.commandsReady === true || s.init.inProgress) return "none"
-  if (s.tooling === "failed") return "error"
-  return "none"
-}
-
 // What the status line says while a stage runs, and what the banner says if it stopped there.
 const SETUP_LABELS: Record<InitStage | "validate", { phase: string; stopped: string }> = {
   tooling: { phase: "Installing OpenSpec", stopped: "while installing OpenSpec" },
@@ -101,7 +87,7 @@ export function ToolingReloadBanner(props: { theme: Theme; onReload: () => void;
   const t = props.theme
   return (
     <box paddingBottom={1}>
-      <text fg={t().warning} wrapMode="word">Could not activate OpenSpec commands. Retry loading commands and skills.</text>
+      <text fg={t().warning} wrapMode="word">Could not reload the OpenSpec commands and skills.</text>
       <box flexDirection="row" paddingTop={1}>
         <Button theme={t} label="Retry commands" color={t().error} {...props.gate} onClick={props.onReload} />
       </box>

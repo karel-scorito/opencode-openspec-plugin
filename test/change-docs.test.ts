@@ -35,10 +35,21 @@ test("a proposal is cut into its ## sections", () => {
   expect(sections[1].body).toBe("- Три секции\n- Тизер")
 })
 
-test("a heading inside a fenced block stays part of the body", () => {
-  const sections = parseSections("## Why\n\n```\n## What Changes\n```\n")
-  expect(sections).toHaveLength(1)
-  expect(sections[0].body).toContain("## What Changes")
+test("inline code and delimiter-like examples leave only real section boundaries", () => {
+  const example = "````markdown\n```\n~~~~\n```` example\n## Example heading\n`````"
+  const sections = parseSections([
+    "## Why",
+    "```npm test```",
+    "## What Changes",
+    example,
+    "## Impact",
+    "Project files.",
+  ].join("\n"))
+  expect(sections).toEqual([
+    { name: "Why", body: "```npm test```" },
+    { name: "What Changes", body: example },
+    { name: "Impact", body: "Project files." },
+  ])
 })
 
 test("text before the first heading belongs to no section", () => {

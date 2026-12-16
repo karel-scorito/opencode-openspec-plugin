@@ -11,7 +11,10 @@ test("V2 updater preserves CLI config objects and guards host compatibility", ()
 })
 
 test("CLI-only refresh records the version verified after updating without asking for a restart", () => {
-  const text = buildUpdatePrompt({ cli: { next: "2.2.0" } })
+  const text = buildUpdatePrompt({ cli: { next: "2.4.1" } })
+  expect(text).toContain("`openspec update --dry-run --json`")
+  expect(text).toContain("Keep the existing skills scope")
+  expect(text).toContain("Run `openspec update` noninteractively")
   expect(text).toContain("already up to date")
   expect(text).toContain("run `openspec --version` again")
   expect(text).toContain("`plugin.tooling-version`")

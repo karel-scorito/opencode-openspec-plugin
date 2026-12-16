@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test"
 import { CONFIG_PROMPT } from "../src/lib/config-prompt"
-import { buildInitPrompt } from "../src/lib/init-prompts"
+import { INIT_DISMISS_PROMPT, buildInitOnlyPrompt, buildInitPrompt } from "../src/lib/init-prompts"
+import { SPEC_BASELINE_PROMPT } from "../src/lib/derive-prompt"
+import { buildUpdatePrompt } from "../src/lib/update-prompt"
+import { buildMigrationPrompt } from "../src/lib/migrations"
 
 describe("task breakdown granularity", () => {
   // Two modes, described by scope: hours mean nothing when a person and an agent share the checklist.
@@ -46,9 +49,30 @@ describe("the config step", () => {
     expect(buildInitPrompt()).not.toContain(GUARD)
   })
 
-  test("keeps the plugin block when rewriting the file", () => {
-    expect(CONFIG_PROMPT).toContain("keep any existing `plugin:` block byte-for-byte")
+  test("preserves other OpenSpec settings and comments", () => {
+    for (const prompt of [CONFIG_PROMPT, buildInitPrompt()]) {
+      expect(prompt).toContain("Edit only `context` and `rules`")
+      expect(prompt).toContain("Preserve all other fields and comments, including `schema`, `plugin`, `store`, `operations`, and `lifecycle`")
+    }
   })
+})
+
+test("project prompts follow OpenSpec's configuration filename precedence", () => {
+  const range = { old: "2.0.0", new: "2.0.1" }
+  const prompts = [
+    CONFIG_PROMPT,
+    SPEC_BASELINE_PROMPT,
+    buildInitPrompt(),
+    buildInitOnlyPrompt(),
+    INIT_DISMISS_PROMPT,
+    buildUpdatePrompt({ cli: { next: "2.3.0" } }),
+    buildUpdatePrompt({ plugin: { current: range.old, next: range.new } }),
+    buildMigrationPrompt(range, { clearFlag: true }),
+  ]
+  for (const prompt of prompts) {
+    expect(prompt).toContain("Use `openspec/config.yaml` if it exists, otherwise use `openspec/config.yml` if it exists.")
+    expect(prompt).toContain("Create `openspec/config.yaml` only when neither exists")
+  }
 })
 
 describe("spec structure", () => {

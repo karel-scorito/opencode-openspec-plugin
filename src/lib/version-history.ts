@@ -49,7 +49,7 @@ export interface VersionRange {
 export type MigrationDecision =
   // Offer Complete Update. `fromFlag` decides whether the prompt also clears config.yaml.
   | { show: "migrate"; range: VersionRange; fromFlag: boolean }
-  // An update turn ran but its build isn't the one loaded – nothing to migrate until it is.
+  // The installed target hasn't loaded yet.
   | { show: "reopen"; range: VersionRange }
   // No banner. `record` asks the caller to stamp the running version so this stays quiet.
   | { show: "none"; record: boolean }
@@ -70,11 +70,11 @@ export function decideMigration(input: {
   // The flag wins: it's the only source that knows the exact version we left from. Nothing is
   // recorded while an update is in flight – that happens once the migration turn ends.
   if (flag) {
-    // A completed host upgrade supersedes a pending update to a pre-V2 build.
-    if (/^[01]\./.test(flag.new) && /^2\./.test(current) && semverGt(current, flag.old)) {
+    // The user may have installed a newer build before reopening OpenCode.
+    if (flag.new === current || (/^\d+\.\d+\.\d+$/.test(flag.new) && semverGt(current, flag.new) && semverGt(current, flag.old))) {
       return { show: "migrate", range: { old: flag.old, new: current }, fromFlag: true }
     }
-    return flag.new === current ? { show: "migrate", range: flag, fromFlag: true } : { show: "reopen", range: flag }
+    return { show: "reopen", range: flag }
   }
 
   const range = pendingVersionRange(last, current)

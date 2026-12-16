@@ -57,20 +57,21 @@ JavaScript frontmatter is unsupported.
 
 **Setup and updates handled.** A first-run **Init** button installs the OpenSpec
 CLI, configures the project and derives specs from your existing code. Settings
-shows the installed plugin and CLI versions, checks npm for newer ones, and can
-apply the update for you.
+shows the loaded plugin version and the last verified project tooling version.
+It can check npm for updates and hand the update to your agent.
 
 ## Requirements and installation
 
 | OpenCode | npm package | Configuration |
 | --- | --- | --- |
-| 2.4.1 and later 2.x | `@vladislavlad/opencode-v2-openspec-plugin@2.0.0` | Global `cli.json`, key `plugins` |
+| 2.4.1 and later 2.x | `@vladislavlad/opencode-v2-openspec-plugin@2.0.1` | Global `cli.json`, key `plugins` |
 | 1.19.6 | `@vladislavlad/opencode-openspec-plugin@1.0.0` | `tui.json`, key `plugin` |
 
-OpenCode supplies the runtime dependencies when it loads the plugin. Both
-releases support OpenSpec CLI 2.2.0. The npm build of OpenSpec requires
-Node.js 22.20 or newer. See the [OpenSpec installation guide](https://openspec.dev/start/installation)
-for standalone binaries, and [V1 usage](docs/v1.md) for OpenCode 1.
+OpenCode supplies the runtime dependencies when it loads the plugin.
+Use OpenSpec CLI 2.2.0 or newer. The V2 package is tested with OpenSpec 2.4.1.
+The npm build of OpenSpec requires Node.js 22.20 or newer.
+See the [OpenSpec installation guide](https://openspec.dev/start/installation)
+for standalone binaries and [V1 usage](docs/v1.md) for OpenCode 1.
 
 For a fresh OpenCode 2 installation:
 
@@ -79,7 +80,7 @@ opencode plugin add @vladislavlad/opencode-v2-openspec-plugin@latest
 ```
 
 Alternatively, add this package to the existing `plugins` array in
-`~/.config/opencode/cli.json`. Use the version `@2.0.0` for an exact pin.
+`~/.config/opencode/cli.json`. Use the version `@2.0.1` for an exact pin.
 
 ```json
 {
@@ -104,11 +105,9 @@ development can use the absolute path to this package directory.
    {"package":"@vladislavlad/opencode-v2-openspec-plugin@latest","options":{}}
    ```
 
-   Use this package name when migrating from plugin `1.0.0`. The V1 `1.0.2`
-   maintenance patch includes the dedicated package in its upgrade dialog.
 3. Reopen OpenCode. The sidebar reads the existing `openspec/` directory
    and setup checkpoints. A pending V1 update can be completed in the V2 sidebar.
-4. To upgrade a project to OpenSpec 2.2, install the CLI and run
+4. To refresh the project skills, install the latest OpenSpec CLI and run
    `openspec update --dry-run`, then `openspec update` from the project.
    Review the planned skill changes and save any local customizations first.
 
@@ -154,10 +153,10 @@ The plugin registers two of its own (type `/` in opencode):
 
 | Command | What it does |
 | --- | --- |
-| `/opsx-config` | Configure project context – stack, spec language, rules – in `openspec/config.yaml`. |
+| `/opsx-config` | Set project context and rules in `openspec/config.yaml` or an existing `openspec/config.yml`. |
 | `/opsx-baseline` | Derive or refresh `openspec/specs` from the existing implementation. Needs a configured project – run `/opsx-config` first. |
 
-OpenSpec 2.2 installs the workflow skills under `.agents/skills/`. In
+OpenSpec 2.2 and newer install project workflow skills under `.agents/skills/`. In
 OpenCode, use `/openspec` to route a request or choose a skill such as
 `/openspec-propose` directly. The sidebar keeps using configured legacy
 `/opsx-*` commands where present and uses the matching skill otherwise.
@@ -167,8 +166,12 @@ OpenCode, use `/openspec` to route a request or choose a skill such as
 The sidebar checks the dedicated V2 package's npm `latest` tag for updates. In Settings,
 **Update** can pin a newer plugin release in `cli.json`. **Refresh OpenSpec**
 refreshes project skills and reloads the OpenCode catalog in the current session.
-Settings shows the last verified project tooling version recorded by Init or
-Refresh OpenSpec. Run Refresh OpenSpec once if an existing project shows **Not checked**.
+OpenSpec 2.2 through 2.4 install project skills without an embedded version stamp.
+Init and Refresh OpenSpec record the CLI version they verified for the project
+in its OpenSpec config. For an existing project showing **Not checked**, run
+**Refresh OpenSpec** once, even if the CLI and skills are already up to date.
+If plugin 2.0.0 shows **version unavailable**, update the plugin to 2.0.1 or
+later, reopen OpenCode and run **Refresh OpenSpec**.
 After reopening with a new plugin build, **Complete Update** runs any migration
 steps and summarises the plugin changes.
 
@@ -176,10 +179,9 @@ steps and summarises the plugin changes.
 
 Built with [Bun](https://bun.sh). Sources in `src/` are bundled into a single
 `dist/index.js` using `@opentui/solid`'s Solid transform (universal codegen).
-Development uses the OpenCode 2.4.2 SDK and OpenTUI 0.9.9. The lowest
-supported host is OpenCode 2.4.1. OpenSpec is pinned to 2.2.0 for CLI
-compatibility tests. These checks exercise real
-OpenSpec initialization and compare task progress with its parser, including
+Development uses the OpenCode 2.5.1 SDK and OpenTUI 0.9.13. The minimum
+supported host is OpenCode 2.4.1. CLI compatibility tests use OpenSpec 2.4.1.
+They exercise initialization and refresh and compare task progress with its parser, including
 nested and ordered tasks and unfinished checkbox markers.
 `@opencode/*`, `@opentui/*` and `solid-js` stay external, so the plugin shares opencode's single
 Solid runtime at load time.

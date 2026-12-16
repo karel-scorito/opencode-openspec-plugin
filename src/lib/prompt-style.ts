@@ -10,6 +10,9 @@ export const SPEAK_THE_USER_LANGUAGE =
 // decoration and offer a single-choice question anyway.
 export const MULTI_SELECT_RULE = "the user has to be able to pick several options at once, not one"
 
+export const PROJECT_CONFIG_RULE =
+  "Use `openspec/config.yaml` if it exists, otherwise use `openspec/config.yml` if it exists. Create `openspec/config.yaml` only when neither exists and the task calls for creating configuration. If the selected file exists and cannot be read or parsed, stop and report the failure."
+
 // The language policy for a spec, with two call sites that must not drift: `config-prompt` copies it
 // into `context`, where it steers every artifact generated later, and `derive-prompt` hands it to each
 // subagent that writes a spec – the subagent, not the parent, is the one holding the pen.
